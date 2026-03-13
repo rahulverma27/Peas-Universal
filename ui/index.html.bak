@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>PEAS-UNIVERSAL - Privilege Escalation Analysis</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: #0a0e1a;
+            color: #e0e0e0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        header {
+            background: linear-gradient(135deg, #1a1f2f, #0f1422);
+            padding: 30px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            border-left: 5px solid #00ff88;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+        }
+        
+        h1 {
+            color: #00ff88;
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px rgba(0,255,136,0.3);
+        }
+        
+        .subtitle {
+            color: #8892b0;
+            font-size: 1.1em;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .stat-card {
+            background: #1a1f2f;
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid #2a2f3f;
+        }
+        
+        .stat-value {
+            font-size: 2.5em;
+            font-weight: bold;
+            color: #00ff88;
+        }
+        
+        .stat-label {
+            color: #8892b0;
+            margin-top: 5px;
+        }
+        
+        .filters {
+            background: #1a1f2f;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        
+        .filter-btn {
+            background: #2a2f3f;
+            color: #e0e0e0;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .filter-btn:hover {
+            background: #3a3f4f;
+        }
+        
+        .filter-btn.active {
+            background: #00ff88;
+            color: #0a0e1a;
+        }
+        
+        .findings-list {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        
+        .finding-card {
+            background: #1a1f2f;
+            border-radius: 8px;
+            padding: 20px;
+            border-left: 5px solid;
+            transition: transform 0.2s;
+            border: 1px solid #2a2f3f;
+        }
+        
+        .finding-card:hover {
+            transform: translateX(5px);
+        }
+        
+        .severity-5 { border-left-color: #ff0000; background: linear-gradient(90deg, #2a1f2f, #1a1f2f); }
+        .severity-4 { border-left-color: #ff6600; }
+        .severity-3 { border-left-color: #ffcc00; }
+        .severity-2 { border-left-color: #00ccff; }
+        .severity-1 { border-left-color: #888888; }
+        
+        .finding-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        
+        .finding-title {
+            font-size: 1.2em;
+            font-weight: bold;
+            color: #fff;
+        }
+        
+        .finding-severity {
+            background: #2a2f3f;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.9em;
+        }
+        
+        .finding-description {
+            color: #a0a0a0;
+            margin-bottom: 15px;
+        }
+        
+        .finding-tags {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        
+        .tag {
+            background: #2a2f3f;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            color: #00ff88;
+            border: 1px solid #3a3f4f;
+        }
+        
+        .tag-critical { background: #ff000020; color: #ff8888; border-color: #ff0000; }
+        .tag-high { background: #ff660020; color: #ffaa88; border-color: #ff6600; }
+        .tag-medium { background: #ffcc0020; color: #ffdd88; border-color: #ffcc00; }
+        
+        .loading {
+            text-align: center;
+            padding: 50px;
+            color: #8892b0;
+        }
+        
+        .error {
+            background: #ff000020;
+            color: #ff8888;
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid #ff0000;
+        }
+        
+        .graph-container {
+            background: #1a1f2f;
+            border-radius: 8px;
+            padding: 20px;
+            margin-top: 30px;
+            min-height: 400px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🔍 PEAS-UNIVERSAL</h1>
+            <div class="subtitle">Privilege Escalation Awesome Script - Universal Edition</div>
+        </header>
+        
+        <div class="stats-grid" id="stats">
+            <div class="stat-card">
+                <div class="stat-value" id="total-findings">0</div>
+                <div class="stat-label">Total Findings</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="critical-count">0</div>
+                <div class="stat-label">Critical</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="high-count">0</div>
+                <div class="stat-label">High</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="medium-count">0</div>
+                <div class="stat-label">Medium</div>
+            </div>
+        </div>
+        
+        <div class="filters">
+            <button class="filter-btn active" onclick="filterFindings('all')">All</button>
+            <button class="filter-btn" onclick="filterFindings(5)">Critical</button>
+            <button class="filter-btn" onclick="filterFindings(4)">High</button>
+            <button class="filter-btn" onclick="filterFindings(3)">Medium</button>
+            <button class="filter-btn" onclick="filterFindings(2)">Low</button>
+            <button class="filter-btn" onclick="filterFindings(1)">Info</button>
+        </div>
+        
+        <div id="findings" class="findings-list">
+            <div class="loading">Loading findings...</div>
+        </div>
+        
+        <div class="graph-container">
+            <h3>🕸️ Attack Graph</h3>
+            <pre id="graph" style="color: #8892b0; overflow: auto;">Loading graph...</pre>
+        </div>
+    </div>
+
+    <script>
+        let allFindings = [];
+        
+        async function loadData() {
+            try {
+                // Load findings
+                const findingsRes = await fetch('/api/findings');
+                allFindings = await findingsRes.json();
+                
+                // Load graph
+                const graphRes = await fetch('/api/graph');
+                const graph = await graphRes.json();
+                
+                displayFindings(allFindings);
+                updateStats(allFindings);
+                displayGraph(graph);
+            } catch (error) {
+                document.getElementById('findings').innerHTML = 
+                    `<div class="error">❌ Error loading data: ${error.message}</div>`;
+            }
+        }
+        
+        function displayFindings(findings) {
+            const container = document.getElementById('findings');
+            
+            if (findings.length === 0) {
+                container.innerHTML = '<div class="error">No findings found</div>';
+                return;
+            }
+            
+            container.innerHTML = findings.map(f => `
+                <div class="finding-card severity-${f.severity}">
+                    <div class="finding-header">
+                        <span class="finding-title">${f.title}</span>
+                        <span class="finding-severity">Severity: ${f.severity}/5</span>
+                    </div>
+                    <div class="finding-description">${f.description}</div>
+                    <div class="finding-tags">
+                        ${f.tags.map(tag => 
+                            `<span class="tag tag-${tag}">${tag}</span>`
+                        ).join('')}
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        function updateStats(findings) {
+            document.getElementById('total-findings').textContent = findings.length;
+            document.getElementById('critical-count').textContent = 
+                findings.filter(f => f.severity === 5).length;
+            document.getElementById('high-count').textContent = 
+                findings.filter(f => f.severity === 4).length;
+            document.getElementById('medium-count').textContent = 
+                findings.filter(f => f.severity === 3).length;
+        }
+        
+        function displayGraph(graph) {
+            document.getElementById('graph').textContent = 
+                JSON.stringify(graph, null, 2);
+        }
+        
+        function filterFindings(severity) {
+            // Update button states
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+            
+            // Filter findings
+            if (severity === 'all') {
+                displayFindings(allFindings);
+            } else {
+                const filtered = allFindings.filter(f => f.severity === severity);
+                displayFindings(filtered);
+            }
+        }
+        
+        // Load data when page loads
+        loadData();
+        
+        // Refresh every 30 seconds
+        setInterval(loadData, 30000);
+    </script>
+</body>
+</html>

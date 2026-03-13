@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>PEAS Universal - Attack Graph</title>
+    <style>
+        body { 
+            background: #0a0c0f; 
+            color: #e6edf3; 
+            font-family: monospace; 
+            margin: 0;
+            padding: 20px;
+        }
+        h1 { 
+            color: #2b7bff; 
+            margin-bottom: 20px;
+        }
+        .container {
+            display: flex;
+            gap: 20px;
+            height: calc(100vh - 100px);
+        }
+        .sidebar {
+            width: 300px;
+            background: #14181c;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            padding: 15px;
+            overflow-y: auto;
+        }
+        .graph-area {
+            flex: 1;
+            background: #14181c;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+        }
+        #graph {
+            flex: 1;
+            background: #1e2429;
+            border-radius: 5px;
+            position: relative;
+        }
+        .path-item {
+            padding: 10px;
+            margin: 5px 0;
+            background: #1e2429;
+            border: 1px solid #30363d;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .path-item:hover {
+            border-color: #2b7bff;
+        }
+        .path-item.selected {
+            border-color: #23c55e;
+            background: #1a2a1f;
+        }
+        .probability {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            margin-left: 8px;
+        }
+        .prob-100 { background: #f85149; }
+        .prob-90 { background: #ff7b72; }
+        .prob-80 { background: #ffb443; color: black; }
+        .prob-60 { background: #58a6ff; }
+        .controls {
+            margin-bottom: 15px;
+        }
+        button {
+            background: #1e2429;
+            border: 1px solid #30363d;
+            color: #e6edf3;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-right: 10px;
+        }
+        button:hover {
+            background: #2b7bff;
+        }
+        .loading {
+            text-align: center;
+            padding: 50px;
+            color: #8b949e;
+        }
+        .node-info {
+            margin-top: 15px;
+            padding: 10px;
+            background: #1e2429;
+            border-radius: 5px;
+            display: none;
+        }
+        .node-info.visible {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <h1>🩸 Attack Graph</h1>
+    
+    <div class="container">
+        <!-- Sidebar with path list -->
+        <div class="sidebar">
+            <h3>Attack Paths</h3>
+            <div id="path-list">
+                <div class="loading">Loading paths...</div>
+            </div>
+        </div>
+        
+        <!-- Graph area -->
+        <div class="graph-area">
+            <div class="controls">
+                <button onclick="loadGraph()">⟲ Refresh</button>
+                <button onclick="fitGraph()">🔍 Fit to View</button>
+                <button onclick="exportPNG()">📷 Export PNG</button>
+            </div>
+            <div id="graph"></div>
+            <div id="node-info" class="node-info"></div>
+        </div>
+    </div>
+
+    <!-- Use D3.js which is more reliable -->
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    
+    <script>
+        let graphData = null;
+        let simulation = null;
+        let svg = null;
+        let width = 800, height = 500;
+        
+        async function loadGraph() {
+            const listEl = document.getElementById('path-list');
+            
+            try {
+                // Fetch data
+                const response = await fetch('/api/paths');
+                const data = await response.json();
+                
+                if (!data.paths || data.paths.length === 0) {
+                    listEl.innerHTML = '<div class="loading">No attack paths found</div>';
+                    return;
+                }
+                
+                // Display path list
+                listEl.innerHTML = data.paths.map((path, index) => {
+                    let probClass = 'prob-60';
+                    if (path.probability >= 1.0) probClass = 'prob-100';
+                    else if (path.probability >= 0.9) probClass = 'prob-90';
+                    else if (path.probability >= 0.8) probClass = 'prob-80';
+                    
+                    return `
+                        <div class="path-item" onclick="showPath(${index})">
+                            <strong>${path.name}</strong>
+                            <span class="probability ${probClass}">${Math.round(path.probability * 100)}%</span>
+                            <div style="font-size: 11px; color: #8b949e; margin-top: 5px;">
+                                ${path.chain.join(' → ')}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+                
+                // Store data and show first path
+                graphData = data.paths;
+                if (graphData.length > 0) {
+                    showPath(0);
+                }
+                
+            } catch (error) {
+                console.error('Error:', error);
+                listEl.innerHTML = `<div class="loading">Error: ${error.message}</div>`;
+            }
+        }
+        
+        function showPath(index) {
+            // Highlight selected path
+            document.querySelectorAll('.path-item').forEach((item, i) => {
+                if (i === index) {
+                    item.classList.add('selected');
+                } else {
+                    item.classList.remove('selected');
+                }
+            });
+            
+            const path = graphData[index];
+            renderGraph(path);
+        }
+        
+        function renderGraph(path) {
+            // Clear previous graph
+            d3.select('#graph').html('');
+            
+            // Setup SVG
+            width = document.getElementById('graph').clientWidth || 800;
+            height = document.getElementById('graph').clientHeight || 500;
+            
+            svg = d3.select('#graph')
+                .append('svg')
+                .attr('width', width)
+                .attr('height', height)
+                .style('background', '#1e2429');
+            
+            // Create nodes and edges from path chain
+            const chain = path.chain || ['user', 'misconfig', 'root'];
+            
+            const nodes = [];
+            const edges = [];
+            
+            // Add nodes
+            chain.forEach((step, i) => {
+                let color = '#ffb443'; // default
+                if (step === 'user') color = '#58a6ff';
+                else if (step === 'root') color = '#23c55e';
+                else if (step.includes('exploit') || step.includes('command')) color = '#f85149';
+                
+                nodes.push({
+                    id: i,
+                    label: step.replace(/_/g, ' '),
+                    color: color
+                });
+                
+                // Add edge to next node
+                if (i < chain.length - 1) {
+                    edges.push({
+                        source: i,
+                        target: i + 1
+                    });
+                }
+            });
+            
+            // Create force simulation
+            simulation = d3.forceSimulation(nodes)
+                .force('link', d3.forceLink(edges).id(d => d.id).distance(150))
+                .force('charge', d3.forceManyBody().strength(-500))
+                .force('center', d3.forceCenter(width / 2, height / 2))
+                .force('collision', d3.forceCollide().radius(50));
+            
+            // Draw edges
+            const link = svg.append('g')
+                .selectAll('line')
+                .data(edges)
+                .enter()
+                .append('line')
+                .attr('stroke', '#8b949e')
+                .attr('stroke-width', 2)
+                .attr('stroke-opacity', 0.6);
+            
+            // Draw nodes
+            const node = svg.append('g')
+                .selectAll('circle')
+                .data(nodes)
+                .enter()
+                .append('circle')
+                .attr('r', 30)
+                .attr('fill', d => d.color)
+                .attr('stroke', '#fff')
+                .attr('stroke-width', 2)
+                .attr('cursor', 'pointer')
+                .on('click', (event, d) => showNodeInfo(d, path))
+                .call(d3.drag()
+                    .on('start', dragstarted)
+                    .on('drag', dragged)
+                    .on('end', dragended));
+            
+            // Add labels
+            const label = svg.append('g')
+                .selectAll('text')
+                .data(nodes)
+                .enter()
+                .append('text')
+                .attr('text-anchor', 'middle')
+                .attr('dy', '.35em')
+                .attr('fill', 'white')
+                .attr('font-size', '10px')
+                .attr('pointer-events', 'none')
+                .text(d => d.label.length > 15 ? d.label.substring(0, 12) + '...' : d.label);
+            
+            // Update positions on simulation tick
+            simulation.on('tick', () => {
+                link
+                    .attr('x1', d => d.source.x)
+                    .attr('y1', d => d.source.y)
+                    .attr('x2', d => d.target.x)
+                    .attr('y2', d => d.target.y);
+                
+                node
+                    .attr('cx', d => d.x)
+                    .attr('cy', d => d.y);
+                
+                label
+                    .attr('x', d => d.x)
+                    .attr('y', d => d.y);
+            });
+            
+            // Drag functions
+            function dragstarted(event) {
+                if (!event.active) simulation.alphaTarget(0.3).restart();
+                event.subject.fx = event.subject.x;
+                event.subject.fy = event.subject.y;
+            }
+            
+            function dragged(event) {
+                event.subject.fx = event.x;
+                event.subject.fy = event.y;
+            }
+            
+            function dragended(event) {
+                if (!event.active) simulation.alphaTarget(0);
+                event.subject.fx = null;
+                event.subject.fy = null;
+            }
+        }
+        
+        function showNodeInfo(node, path) {
+            const infoEl = document.getElementById('node-info');
+            infoEl.classList.add('visible');
+            
+            let html = `<h4>${node.label}</h4>`;
+            html += `<p><strong>Type:</strong> ${node.color === '#58a6ff' ? 'User' : node.color === '#23c55e' ? 'Root' : node.color === '#f85149' ? 'Exploit' : 'Misconfiguration'}</p>`;
+            
+            // Find related findings
+            if (path.findings && path.findings.length > 0) {
+                html += '<p><strong>Related Findings:</strong></p><ul>';
+                path.findings.slice(0, 3).forEach(f => {
+                    html += `<li>${f.title}</li>`;
+                });
+                if (path.findings.length > 3) {
+                    html += `<li>... and ${path.findings.length - 3} more</li>`;
+                }
+                html += '</ul>';
+            }
+            
+            infoEl.innerHTML = html;
+        }
+        
+        function fitGraph() {
+            if (simulation) {
+                simulation.alpha(0.3).restart();
+            }
+        }
+        
+        function exportPNG() {
+            // Simple export - just save SVG
+            const svgEl = document.querySelector('svg');
+            if (svgEl) {
+                const serializer = new XMLSerializer();
+                const source = serializer.serializeToString(svgEl);
+                const url = 'data:image/svg+xml;base64,' + btoa(source);
+                
+                const link = document.createElement('a');
+                link.download = 'attack-graph.svg';
+                link.href = url;
+                link.click();
+            }
+        }
+        
+        // Handle resize
+        window.addEventListener('resize', () => {
+            if (graphData && graphData.length > 0) {
+                showPath(0);
+            }
+        });
+        
+        // Load on page load
+        loadGraph();
+    </script>
+</body>
+</html>

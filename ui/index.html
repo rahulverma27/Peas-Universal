@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PEAS Universal - Privilege Escalation Scanner</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        :root {
+            --bg-primary: #0a0c0f;
+            --bg-secondary: #14181c;
+            --bg-tertiary: #1e2429;
+            --accent: #2b7bff;
+            --critical: #f85149;
+            --high: #ff7b72;
+            --medium: #ffb443;
+            --low: #58a6ff;
+            --info: #8b949e;
+            --text: #e6edf3;
+            --text-muted: #8b949e;
+            --border: #30363d;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text);
+            line-height: 1.5;
+            padding: 24px;
+        }
+        .app {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 32px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+        .brand h1 {
+            color: var(--accent);
+            font-size: 24px;
+            font-weight: 600;
+        }
+        .brand .subtitle {
+            color: var(--text-muted);
+            font-size: 14px;
+        }
+        .target-info {
+            display: flex;
+            gap: 32px;
+            background: var(--bg-secondary);
+            padding: 12px 24px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+        .info-item {
+            text-align: center;
+        }
+        .info-label {
+            color: var(--text-muted);
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+        .info-value {
+            font-size: 16px;
+            font-weight: 500;
+        }
+        .risk-summary {
+            display: grid;
+            grid-template-columns: 300px 1fr;
+            gap: 24px;
+            margin-bottom: 32px;
+        }
+        .risk-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 24px;
+        }
+        .risk-score {
+            font-size: 48px;
+            font-weight: 700;
+            margin: 16px 0 8px;
+        }
+        .risk-score.critical { color: var(--critical); }
+        .risk-score.high { color: var(--high); }
+        .risk-score.medium { color: var(--medium); }
+        .risk-score.low { color: var(--low); }
+        .risk-meter {
+            height: 8px;
+            background: var(--bg-tertiary);
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 16px 0;
+        }
+        .risk-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--high), var(--critical));
+            width: 82%;
+        }
+        .severity-bars {
+            display: flex;
+            gap: 4px;
+            height: 40px;
+            margin: 16px 0;
+        }
+        .severity-bar {
+            height: 100%;
+            border-radius: 4px;
+        }
+        .bar-critical { background: var(--critical); }
+        .bar-high { background: var(--high); }
+        .bar-medium { background: var(--medium); }
+        .bar-low { background: var(--low); }
+        .bar-info { background: var(--info); }
+        .section-title {
+            font-size: 20px;
+            font-weight: 600;
+            margin: 32px 0 20px;
+            color: var(--text);
+        }
+        .paths-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(450px, 1fr));
+            gap: 24px;
+        }
+        .path-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px;
+        }
+        .path-card.critical { border-left: 5px solid var(--critical); }
+        .path-card.high { border-left: 5px solid var(--high); }
+        .path-card.medium { border-left: 5px solid var(--medium); }
+        .path-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        .path-name {
+            font-weight: 600;
+            font-size: 16px;
+        }
+        .path-probability {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .prob-high { background: var(--critical); color: white; }
+        .prob-medium { background: var(--high); color: white; }
+        .prob-low { background: var(--medium); color: black; }
+        .path-chain {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            margin: 16px 0;
+            padding: 12px;
+            background: var(--bg-tertiary);
+            border-radius: 6px;
+        }
+        .chain-node {
+            background: var(--bg-secondary);
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            border: 1px solid var(--border);
+        }
+        .path-meta {
+            display: flex;
+            gap: 20px;
+            color: var(--text-muted);
+            font-size: 12px;
+            margin-bottom: 12px;
+        }
+        .findings-preview {
+            margin-top: 16px;
+        }
+        .finding-item {
+            background: var(--bg-tertiary);
+            padding: 10px;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            border-left: 3px solid transparent;
+        }
+        .finding-item.sev-5 { border-left-color: var(--critical); }
+        .finding-item.sev-4 { border-left-color: var(--high); }
+        .finding-item.sev-3 { border-left-color: var(--medium); }
+        .finding-title {
+            font-weight: 600;
+            font-size: 13px;
+        }
+        .finding-desc {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+        .loading, .error {
+            text-align: center;
+            padding: 40px;
+            color: var(--text-muted);
+        }
+        .error { color: var(--critical); }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <header class="header">
+            <div class="brand">
+                <h1>🕸️ PEAS Universal</h1>
+                <div class="subtitle">Privilege Escalation Scanner</div>
+            </div>
+            <div class="target-info" id="target-info">
+                <div class="info-item">
+                    <div class="info-label">Target</div>
+                    <div class="info-value" id="hostname">Loading...</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Kernel</div>
+                    <div class="info-value" id="kernel">Loading...</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">User</div>
+                    <div class="info-value" id="user">Loading...</div>
+                </div>
+            </div>
+        </header>
+
+        <div class="risk-summary">
+            <div class="risk-card">
+                <div class="info-label">Host Risk Score</div>
+                <div class="risk-score" id="risk-score">0</div>
+                <div class="risk-meter">
+                    <div class="risk-fill" id="risk-meter" style="width:0%"></div>
+                </div>
+                <div style="margin-top:16px">
+                    <span class="info-label">Root Escalation Probability</span>
+                    <div style="font-size:24px; font-weight:600" id="privesc-prob">0%</div>
+                </div>
+            </div>
+            <div class="risk-card">
+                <div class="info-label">Finding Severity</div>
+                <div class="severity-bars" id="severity-bars">
+                    <div class="severity-bar bar-critical" style="width:0%"></div>
+                    <div class="severity-bar bar-high" style="width:0%"></div>
+                    <div class="severity-bar bar-medium" style="width:0%"></div>
+                    <div class="severity-bar bar-low" style="width:0%"></div>
+                    <div class="severity-bar bar-info" style="width:0%"></div>
+                </div>
+                <div style="display:flex; gap:20px; margin-top:16px; flex-wrap:wrap;">
+                    <span><span style="color:var(--critical);">●</span> Critical: <span id="count-critical">0</span></span>
+                    <span><span style="color:var(--high);">●</span> High: <span id="count-high">0</span></span>
+                    <span><span style="color:var(--medium);">●</span> Medium: <span id="count-medium">0</span></span>
+                    <span><span style="color:var(--low);">●</span> Low: <span id="count-low">0</span></span>
+                    <span><span style="color:var(--info);">●</span> Info: <span id="count-info">0</span></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="section-title">🔍 Privilege Escalation Paths</div>
+        <div class="paths-grid" id="paths-container">
+            <div class="loading">Loading attack paths...</div>
+        </div>
+    </div>
+
+    <script>
+        async function loadData() {
+            try {
+                const [findingsRes, pathsRes] = await Promise.all([
+                    fetch('/api/findings'),
+                    fetch('/api/paths')
+                ]);
+                const findings = await findingsRes.json();
+                const pathsData = await pathsRes.json();
+                const paths = pathsData.paths || [];
+                
+                updateDashboard(findings, paths);
+            } catch (error) {
+                console.error(error);
+                document.getElementById('paths-container').innerHTML = `<div class="error">Failed to load data: ${error.message}</div>`;
+            }
+        }
+
+        function updateDashboard(findings, paths) {
+            // Severity counts
+            const counts = {5:0,4:0,3:0,2:0,1:0};
+            findings.forEach(f => counts[f.severity]++);
+            document.getElementById('count-critical').textContent = counts[5];
+            document.getElementById('count-high').textContent = counts[4];
+            document.getElementById('count-medium').textContent = counts[3];
+            document.getElementById('count-low').textContent = counts[2];
+            document.getElementById('count-info').textContent = counts[1];
+
+            // Severity bars
+            const total = findings.length || 1;
+            document.querySelector('.bar-critical').style.width = (counts[5]/total*100)+'%';
+            document.querySelector('.bar-high').style.width = (counts[4]/total*100)+'%';
+            document.querySelector('.bar-medium').style.width = (counts[3]/total*100)+'%';
+            document.querySelector('.bar-low').style.width = (counts[2]/total*100)+'%';
+            document.querySelector('.bar-info').style.width = (counts[1]/total*100)+'%';
+
+            // Risk score (simple)
+            let risk = 0;
+            findings.forEach(f => {
+                if (f.severity === 5) risk += 15;
+                else if (f.severity === 4) risk += 10;
+                else if (f.severity === 3) risk += 5;
+                else if (f.severity === 2) risk += 2;
+                else risk += 1;
+            });
+            risk = Math.min(risk, 100);
+            document.getElementById('risk-score').textContent = risk;
+            document.getElementById('risk-meter').style.width = risk+'%';
+            document.getElementById('risk-score').className = 'risk-score ' + (risk >= 70 ? 'critical' : risk >= 50 ? 'high' : risk >= 30 ? 'medium' : 'low');
+
+            // Privesc probability (max of path probabilities)
+            let maxProb = 0;
+            paths.forEach(p => { if (p.probability > maxProb) maxProb = p.probability; });
+            document.getElementById('privesc-prob').textContent = Math.round(maxProb*100)+'%';
+
+            // Attack paths
+            const container = document.getElementById('paths-container');
+            if (!paths.length) {
+                container.innerHTML = '<div class="loading">No attack paths found</div>';
+                return;
+            }
+
+            let html = '';
+            paths.forEach(p => {
+                const prob = Math.round(p.probability * 100);
+                let severityClass = 'medium';
+                let probClass = 'prob-low';
+                if (prob >= 90) { severityClass = 'critical'; probClass = 'prob-high'; }
+                else if (prob >= 70) { severityClass = 'high'; probClass = 'prob-medium'; }
+
+                // Deduplicate findings by id
+                const uniqueFindings = [];
+                const seen = new Set();
+                (p.findings || []).forEach(f => {
+                    if (!seen.has(f.id)) {
+                        seen.add(f.id);
+                        uniqueFindings.push(f);
+                    }
+                });
+
+                html += `<div class="path-card ${severityClass}">`;
+                html += `<div class="path-header"><span class="path-name">${p.name}</span><span class="path-probability ${probClass}">${prob}%</span></div>`;
+                html += `<div class="path-chain">${p.chain.map(s => `<span class="chain-node">${s.replace(/_/g,' ')}</span>`).join(' → ')}</div>`;
+                html += `<div class="path-meta"><span>📌 ${uniqueFindings.length} findings</span><span>⚙️ ${p.steps ? p.steps.length : 0} steps</span></div>`;
+
+                if (uniqueFindings.length) {
+                    html += '<div class="findings-preview">';
+                    uniqueFindings.slice(0, 3).forEach(f => {
+                        html += `<div class="finding-item sev-${f.severity}">`;
+                        html += `<div class="finding-title">${f.title}</div>`;
+                        html += `<div class="finding-desc">${f.description.substring(0,100)}...</div>`;
+                        html += `</div>`;
+                    });
+                    if (uniqueFindings.length > 3) {
+                        html += `<div style="color:var(--text-muted); font-size:12px; margin-top:8px;">+ ${uniqueFindings.length-3} more</div>`;
+                    }
+                    html += '</div>';
+                }
+                html += '</div>';
+            });
+            container.innerHTML = html;
+
+            // Fake target info
+            document.getElementById('hostname').textContent = window.location.hostname;
+            document.getElementById('kernel').textContent = 'Linux';
+            document.getElementById('user').textContent = 'current';
+        }
+
+        loadData();
+        setInterval(loadData, 30000);
+    </script>
+</body>
+</html>
